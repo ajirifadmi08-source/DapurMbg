@@ -1,0 +1,51 @@
+{
+  "name": "dapurmbg",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "dev:app": "tsx watch src/index.ts",
+    "dev": "npm run port:free && npm run db:up && npm run migrate && npm run dev:app",
+    "dev:hrms-web": "npm run dev -w hrms-web",
+    "dev:open": "powershell -NoProfile -ExecutionPolicy Bypass -Command \"Start-Process -WindowStyle Hidden -FilePath npm -ArgumentList @('run','dev'); Start-Sleep -Milliseconds 1200; Start-Process 'http://localhost:3000/ui/login'\"",
+    "build": "tsc -p tsconfig.json",
+    "build:hrms-web": "npm run build -w hrms-web",
+    "start": "node dist/index.js",
+    "start:open": "powershell -NoProfile -ExecutionPolicy Bypass -Command \"Start-Process -WindowStyle Hidden -FilePath npm -ArgumentList @('run','start'); Start-Sleep -Milliseconds 1200; Start-Process 'http://localhost:3000/ui/login'\"",
+    "port:free": "powershell -NoProfile -ExecutionPolicy Bypass -Command \"$ErrorActionPreference='Stop'; $port=3000; $conns = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue; if (-not $conns) { Write-Host 'Port' $port 'kosong.'; exit 0 }; $owningPid = $conns[0].OwningProcess; if (-not $owningPid) { Write-Host 'Port' $port 'terpakai tapi PID tidak diketahui.'; exit 1 }; $p = Get-Process -Id $owningPid -ErrorAction SilentlyContinue; if (-not $p) { Write-Host 'Port' $port 'terpakai tapi proses sudah tidak ada.'; exit 0 }; $name = $p.ProcessName.ToLower(); if ($name -ne 'node' -and $name -ne 'nodejs' -and $name -ne 'tsx') { Write-Host ('Port ' + $port + ' dipakai proses lain: ' + $p.ProcessName + ' (PID ' + $owningPid + '). Tutup dulu proses itu.'); exit 1 }; Stop-Process -Id $owningPid -Force; Start-Sleep -Milliseconds 300; Write-Host ('Port ' + $port + ' dibebaskan (stop ' + $p.ProcessName + ' PID ' + $owningPid + ').');\"",
+    "db:up": "powershell -NoProfile -ExecutionPolicy Bypass -Command \"$ErrorActionPreference='Stop'; $port=5434; $container='dapurmbg-postgres'; if (Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue) { Write-Host 'Postgres sudah nyala di port' $port; exit 0 }; if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { Write-Host 'Docker tidak ditemukan. Jalankan Postgres manual sesuai .env (port 5434).'; exit 1 }; $exists = docker ps -a --format '{{.Names}}' | Select-String -SimpleMatch $container; if ($exists) { docker start $container | Out-Null } else { docker run -d --name $container -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=admin12345 -e POSTGRES_DB=dapurmbg -p 5434:5432 -v dapurmbg_pgdata:/var/lib/postgresql/data postgres:16 | Out-Null }; for ($i=0; $i -lt 60; $i++) { if (Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue) { Write-Host 'Postgres siap.'; exit 0 }; Start-Sleep -Seconds 1 }; Write-Host 'Postgres gagal start. Cek docker logs dapurmbg-postgres'; exit 1\"",
+    "db:down": "powershell -NoProfile -ExecutionPolicy Bypass -Command \"$ErrorActionPreference='Stop'; $container='dapurmbg-postgres'; $exists = docker ps -a --format '{{.Names}}' | Select-String -SimpleMatch $container; if ($exists) { docker stop $container | Out-Null; docker rm $container | Out-Null; Write-Host 'Postgres container dihapus.' } else { Write-Host 'Tidak ada container Postgres.' }\"",
+    "migrate": "tsx src/db/migrate.ts",
+    "seed": "tsx src/db/seed.ts",
+    "setup": "npm run migrate && npm run seed",
+    "setup:docker": "npm run db:up && npm run setup",
+    "dev:docker": "npm run dev:open",
+    "test": "node -e \"console.log('no tests')\""
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "workspaces": [
+    "apps/hrms-web"
+  ],
+  "dependencies": {
+    "@fastify/cors": "^11.2.0",
+    "@fastify/jwt": "^10.1.0",
+    "@fastify/multipart": "^9.2.1",
+    "@fastify/sensible": "^6.0.4",
+    "dotenv": "^17.4.2",
+    "fastify": "^5.8.5",
+    "nodemailer": "^7.0.5",
+    "pg": "^8.21.0",
+    "redis": "^4.7.1",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@types/node": "^25.9.0",
+    "@types/nodemailer": "^6.4.19",
+    "@types/pg": "^8.20.0",
+    "tsx": "^4.22.2",
+    "typescript": "^6.0.3"
+  }
+}
